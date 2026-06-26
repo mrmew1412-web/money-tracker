@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>บัญชีรายรับรายจ่าย</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  :root {
+    --navy: #0F1729;
+    --navy-light: #1A2540;
+    --teal: #00D4AA;
+    --teal-dim: #00B891;
+    --coral: #FF6B6B;
+    --coral-dim: #E85555;
+    --gold: #F5C842;
+    --text: #F0F4FF;
+    --text-muted: #8A9BB8;
+    --surface: #1A2540;
+    --surface2: #232E4A;
+    --border: rgba(255,255,255,0.08);
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--navy); color: var(--text); font-family: -apple-system, 'Segoe UI', sans-serif; }
+  body { display: flex; flex-direction: column; max-width: 480px; margin: 0 auto; min-height: 100vh; }
+
+  /* Top bar */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px 12px;
+    background: var(--navy);
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .topbar h1 { font-size: 18px; font-weight: 600; color: var(--teal); }
+  .month-nav { display: flex; align-items: center; gap: 8px; }
+  .month-nav button {
+    background: var(--surface); border: none; color: var(--text);
+    width: 32px; height: 32px; border-radius: 8px; cursor: pointer; font-size: 16px;
+  }
+  .month-nav button:hover { background: var(--surface2); }
+  .month-label { font-size: 14px; color: var(--text-muted); min-width: 100px; text-align: center; }
+
+  /* Main content */
+  .content { flex: 1; overflow-y: auto; padding: 16px 16px 90px; }
+
+  /* Summary cards */
+  .summary-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+  .sum-card {
+    background: var(--surface); border-radius: 14px;
+    padding: 12px 10px; text-align: center;
+    border: 1px solid var(--border);
+  }
+  .sum-card.income { border-top: 3px solid var(--teal); }
+  .sum-card.expense { border-top: 3px solid var(--coral); }
+  .sum-card.balance { border-top: 3px solid var(--gold); }
+  .sum-card .label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+  .sum-card .amount { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .sum-card.income .amount { color: var(--teal); }
+  .sum-card.expense .amount { color: var(--coral); }
+  .sum-card.balance .amount { color: var(--gold); }
+
+  /* Budget ring */
+  .budget-card {
+    background: var(--surface); border-radius: var(--radius);
+    padding: 20px; margin-bottom: 20px;
+    border: 1px solid var(--border);
+    display: flex; align-items: center; gap: 20px;
+  }
+  .ring-wrap { position: relative; width: 80px; height: 80px; flex-shrink: 0; }
+  .ring-wrap svg { transform: rotate(-90deg); }
+  .ring-center {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+  .ring-center .pct { font-size: 16px; font-weight: 700; }
+  .ring-center .pct-label { font-size: 9px; color: var(--text-muted); }
+  .budget-info .title { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+  .budget-info .sub { font-size: 12px; color: var(--text-muted); }
+  .set-budget-btn {
+    margin-top: 8px; background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text-muted); font-size: 12px; padding: 5px 10px; border-radius: 8px;
+    cursor: pointer;
+  }
+
+  /* Category chart */
+  .section-title {
+    font-size: 13px; font-weight: 600; color: var(--text-muted);
+    margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .cat-bars { margin-bottom: 20px; }
+  .cat-row { margin-bottom: 10px; }
+  .cat-row-top { display: flex; justify-content: space-between; margin-bottom: 4px; }
+  .cat-name { font-size: 13px; }
+  .cat-amount { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .bar-track { height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 3px; transition: width 0.4s ease; }
+
+  /* Transaction list */
+  .day-group { margin-bottom: 16px; }
+  .day-header {
+    font-size: 12px; color: var(--text-muted); font-weight: 600;
+    padding: 6px 0; border-bottom: 1px solid var(--border); margin-bottom: 6px;
+    display: flex; justify-content: space-between;
+  }
+  .tx-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 11px 14px; border-radius: 12px;
+    background: var(--surface); border: 1px solid var(--border);
+    margin-bottom: 6px; cursor: pointer;
+    transition: background 0.15s;
+  }
+  .tx-item:hover { background: var(--surface2); }
+  .tx-icon {
+    width: 38px; height: 38px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; flex-shrink: 0;
+  }
+  .tx-info { flex: 1; min-width: 0; }
+  .tx-note { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tx-cat { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+  .tx-amount { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .tx-amount.income { color: var(--teal); }
+  .tx-amount.expense { color: var(--coral); }
+  .tx-delete {
+    background: none; border: none; color: var(--text-muted);
+    font-size: 16px; cursor: pointer; padding: 4px; opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .tx-item:hover .tx-delete { opacity: 1; }
+
+  /* Bottom nav */
+  .bottom-nav {
+    position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+    width: 100%; max-width: 480px;
+    background: var(--navy-light); border-top: 1px solid var(--border);
+    display: flex; z-index: 10;
+  }
+  .nav-btn {
+    flex: 1; background: none; border: none; color: var(--text-muted);
+    padding: 12px 8px 16px; cursor: pointer; font-size: 10px;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    transition: color 0.15s;
+  }
+  .nav-btn svg { width: 22px; height: 22px; }
+  .nav-btn.active { color: var(--teal); }
+  .nav-btn.add-btn {
+    color: var(--navy);
+  }
+  .add-fab {
+    width: 52px; height: 52px; background: var(--teal); border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    margin-top: -18px; box-shadow: 0 4px 16px rgba(0,212,170,0.35);
+    flex-shrink: 0;
+  }
+  .add-fab svg { width: 28px; height: 28px; color: var(--navy); }
+
+  /* Modal */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+    display: flex; align-items: flex-end; z-index: 100;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  }
+  .modal-overlay.open { opacity: 1; pointer-events: all; }
+  .modal {
+    background: var(--navy-light); border-radius: 24px 24px 0 0;
+    width: 100%; max-width: 480px; margin: 0 auto;
+    padding: 24px 20px 32px;
+    transform: translateY(100%); transition: transform 0.3s cubic-bezier(.32,.72,0,1);
+    max-height: 90vh; overflow-y: auto;
+  }
+  .modal-overlay.open .modal { transform: translateY(0); }
+  .modal-handle { width: 36px; height: 4px; background: var(--border); border-radius: 2px; margin: 0 auto 20px; }
+  .modal-title { font-size: 18px; font-weight: 700; margin-bottom: 20px; text-align: center; }
+
+  /* Type toggle */
+  .type-toggle {
+    display: flex; background: var(--surface2); border-radius: 12px;
+    padding: 4px; margin-bottom: 20px;
+  }
+  .type-btn {
+    flex: 1; padding: 10px; border: none; border-radius: 9px;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    background: none; color: var(--text-muted); transition: all 0.2s;
+  }
+  .type-btn.active.income { background: var(--teal); color: var(--navy); }
+  .type-btn.active.expense { background: var(--coral); color: white; }
+
+  /* Form */
+  .field { margin-bottom: 16px; }
+  .field label { font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 6px; }
+  .field input, .field select, .field textarea {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 12px; color: var(--text); font-size: 16px; padding: 12px 14px;
+    outline: none; transition: border-color 0.15s;
+  }
+  .field input:focus, .field select:focus { border-color: var(--teal); }
+  .field input.amount-input { font-size: 24px; font-weight: 700; text-align: center; letter-spacing: -0.5px; }
+  .field select option { background: var(--surface2); }
+
+  .cat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .cat-btn {
+    background: var(--surface2); border: 2px solid transparent;
+    border-radius: 12px; padding: 10px 4px;
+    cursor: pointer; text-align: center; transition: all 0.15s; color: var(--text);
+  }
+  .cat-btn .cat-emoji { font-size: 22px; display: block; }
+  .cat-btn .cat-lbl { font-size: 10px; color: var(--text-muted); margin-top: 3px; display: block; }
+  .cat-btn.selected { border-color: var(--teal); background: rgba(0,212,170,0.1); }
+
+  .submit-btn {
+    width: 100%; padding: 16px; border: none; border-radius: 14px;
+    font-size: 16px; font-weight: 700; cursor: pointer; margin-top: 8px;
+    transition: opacity 0.15s;
+  }
+  .submit-btn.income { background: var(--teal); color: var(--navy); }
+  .submit-btn.expense { background: var(--coral); color: white; }
+  .submit-btn:hover { opacity: 0.9; }
+
+  /* Budget modal */
+  .budget-input-wrap {
+    background: var(--surface2); border-radius: 12px; padding: 16px;
+    display: flex; align-items: center; gap: 8px; margin-bottom: 20px;
+  }
+  .budget-input-wrap span { color: var(--text-muted); font-size: 20px; }
+  .budget-input-wrap input {
+    background: none; border: none; color: var(--text); font-size: 24px;
+    font-weight: 700; flex: 1; outline: none;
+  }
+
+  /* Empty state */
+  .empty { text-align: center; padding: 48px 20px; color: var(--text-muted); }
+  .empty .empty-icon { font-size: 48px; margin-bottom: 12px; }
+  .empty p { font-size: 14px; }
+
+  /* Dashboard tab */
+  .dash-card {
+    background: var(--surface); border-radius: var(--radius);
+    padding: 18px; margin-bottom: 14px; border: 1px solid var(--border);
+  }
+  .dash-card h3 { font-size: 13px; color: var(--text-muted); margin-bottom: 14px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .month-bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; cursor: pointer; }
+  .month-bar-row:hover { opacity: 0.8; }
+  .month-bar-label { font-size: 12px; color: var(--text-muted); min-width: 40px; }
+  .month-bar-track { flex: 1; height: 8px; background: var(--surface2); border-radius: 4px; overflow: hidden; }
+  .month-bar-fill { height: 100%; border-radius: 4px; transition: width 0.4s; }
+  .month-bar-val { font-size: 12px; font-weight: 600; min-width: 70px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  @media (min-width: 480px) {
+    body { max-width: 480px; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>💰 บัญชีรายรับรายจ่าย</h1>
+  <div class="month-nav" id="monthNav">
+    <button onclick="changeMonth(-1)">‹</button>
+    <span class="month-label" id="monthLabel"></span>
+    <button onclick="changeMonth(1)">›</button>
+  </div>
+</div>
+
+<div class="content">
+  <!-- Home tab -->
+  <div class="tab-content active" id="tab-home">
+    <div class="summary-grid">
+      <div class="sum-card income">
+        <div class="label">รายรับ</div>
+        <div class="amount" id="totalIncome">฿0</div>
+      </div>
+      <div class="sum-card expense">
+        <div class="label">รายจ่าย</div>
+        <div class="amount" id="totalExpense">฿0</div>
+      </div>
+      <div class="sum-card balance">
+        <div class="label">คงเหลือ</div>
+        <div class="amount" id="totalBalance">฿0</div>
+      </div>
+    </div>
+
+    <div class="budget-card">
+      <div class="ring-wrap">
+        <svg width="80" height="80" viewBox="0 0 80 80">
+          <circle cx="40" cy="40" r="32" fill="none" stroke="#232E4A" stroke-width="10"/>
+          <circle id="ringFill" cx="40" cy="40" r="32" fill="none" stroke="#00D4AA"
+            stroke-width="10" stroke-linecap="round"
+            stroke-dasharray="201" stroke-dashoffset="201" />
+        </svg>
+        <div class="ring-center">
+          <span class="pct" id="budgetPct">0%</span>
+          <span class="pct-label">ใช้ไป</span>
+        </div>
+      </div>
+      <div class="budget-info">
+        <div class="title">งบประมาณเดือนนี้</div>
+        <div class="sub" id="budgetSub">ยังไม่ได้ตั้งงบ</div>
+        <button class="set-budget-btn" onclick="openBudgetModal()">⚙ ตั้งงบประมาณ</button>
+      </div>
+    </div>
+
+    <div class="section-title">รายจ่ายตามหมวด</div>
+    <div class="cat-bars" id="catBars"></div>
+
+    <div class="section-title">รายการล่าสุด</div>
+    <div id="txList"></div>
+  </div>
+
+  <!-- Dashboard tab -->
+  <div class="tab-content" id="tab-dash">
+    <div class="dash-card">
+      <h3>รายรับ vs รายจ่าย (6 เดือน)</h3>
+      <div id="monthBars"></div>
+    </div>
+    <div class="dash-card">
+      <h3>หมวดที่ใช้มากที่สุด</h3>
+      <div id="topCats"></div>
+    </div>
+    <div class="dash-card">
+      <h3>สรุปรายปี</h3>
+      <div id="yearSummary" style="display:grid;grid-template-columns:1fr 1fr;gap:12px"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Bottom nav -->
+<nav class="bottom-nav">
+  <button class="nav-btn active" id="nav-home" onclick="switchTab('home')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+    หน้าหลัก
+  </button>
+  <button class="nav-btn add-btn" onclick="openModal('expense')">
+    <div class="add-fab">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </div>
+    เพิ่ม
+  </button>
+  <button class="nav-btn" id="nav-dash" onclick="switchTab('dash')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="9" height="9"/><rect x="13" y="2" width="9" height="9"/><rect x="2" y="13" width="9" height="9"/><rect x="13" y="13" width="9" height="9"/></svg>
+    สรุป
+  </button>
+</nav>
+
+<!-- Add Transaction Modal -->
+<div class="modal-overlay" id="addModal" onclick="closeModal(event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="modalTitle">เพิ่มรายการ</div>
+    <div class="type-toggle">
+      <button class="type-btn expense active" id="btnExpense" onclick="setType('expense')">รายจ่าย</button>
+      <button class="type-btn income" id="btnIncome" onclick="setType('income')">รายรับ</button>
+    </div>
+    <div class="field">
+      <label>จำนวนเงิน (บาท)</label>
+      <input class="amount-input" type="number" id="amountInput" placeholder="0" inputmode="decimal">
+    </div>
+    <div class="field">
+      <label>หมวดหมู่</label>
+      <div class="cat-grid" id="catGrid"></div>
+    </div>
+    <div class="field">
+      <label>รายละเอียด (ไม่บังคับ)</label>
+      <input type="text" id="noteInput" placeholder="เช่น ข้าวเที่ยง, ค่าเช่า…">
+    </div>
+    <div class="field">
+      <label>วันที่</label>
+      <input type="date" id="dateInput">
+    </div>
+    <button class="submit-btn expense" id="submitBtn" onclick="saveTransaction()">บันทึกรายจ่าย</button>
+  </div>
+</div>
+
+<!-- Budget Modal -->
+<div class="modal-overlay" id="budgetModal" onclick="closeBudgetModal(event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">ตั้งงบประมาณ</div>
+    <div class="field">
+      <label>งบประมาณต่อเดือน (บาท)</label>
+      <div class="budget-input-wrap">
+        <span>฿</span>
+        <input type="number" id="budgetAmt" placeholder="เช่น 20000" inputmode="decimal">
+      </div>
+    </div>
+    <button class="submit-btn income" onclick="saveBudget()">บันทึกงบประมาณ</button>
+  </div>
+</div>
+
+<script>
+const EXPENSE_CATS = [
+  {id:'food', emoji:'🍜', label:'อาหาร'},
+  {id:'transport', emoji:'🚗', label:'เดินทาง'},
+  {id:'shopping', emoji:'🛍', label:'ช้อปปิ้ง'},
+  {id:'health', emoji:'💊', label:'สุขภาพ'},
+  {id:'home', emoji:'🏠', label:'ที่พัก'},
+  {id:'entertain', emoji:'🎮', label:'บันเทิง'},
+  {id:'utility', emoji:'💡', label:'สาธารณูปโภค'},
+  {id:'other', emoji:'📦', label:'อื่นๆ'},
+];
+const INCOME_CATS = [
+  {id:'salary', emoji:'💼', label:'เงินเดือน'},
+  {id:'freelance', emoji:'💻', label:'ฟรีแลนซ์'},
+  {id:'invest', emoji:'📈', label:'ลงทุน'},
+  {id:'bonus', emoji:'🎁', label:'โบนัส'},
+  {id:'sell', emoji:'🏷', label:'ขายของ'},
+  {id:'other', emoji:'💰', label:'อื่นๆ'},
+];
+const CAT_COLORS = {food:'#FF6B6B',transport:'#4ECDC4',shopping:'#F7B731',health:'#A29BFE',home:'#6C5CE7',entertain:'#FD79A8',utility:'#00CEC9',other:'#636e72',salary:'#00D4AA',freelance:'#74b9ff',invest:'#55efc4',bonus:'#F5C842',sell:'#fd79a8'};
+
+let currentType = 'expense';
+let selectedCat = 'food';
+let currentMonth;
+let budgets = JSON.parse(localStorage.getItem('budgets') || '{}');
+let transactions = JSON.parse(localStorage.getItem('transactions') || '[]');
+
+function init() {
+  const now = new Date();
+  currentMonth = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  document.getElementById('dateInput').value = now.toISOString().split('T')[0];
+  renderMonthLabel();
+  renderAll();
+}
+
+function renderMonthLabel() {
+  const [y, m] = currentMonth.split('-');
+  const d = new Date(+y, +m-1, 1);
+  document.getElementById('monthLabel').textContent = d.toLocaleDateString('th-TH',{month:'short',year:'numeric'});
+}
+
+function changeMonth(dir) {
+  const [y, m] = currentMonth.split('-').map(Number);
+  const d = new Date(y, m-1+dir, 1);
+  currentMonth = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+  renderMonthLabel();
+  renderAll();
+}
+
+function getMonthTx(ym) {
+  return transactions.filter(t => t.date.startsWith(ym));
+}
+
+function renderAll() {
+  const txs = getMonthTx(currentMonth);
+  const income = txs.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const expense = txs.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  const balance = income - expense;
+
+  document.getElementById('totalIncome').textContent = fmt(income);
+  document.getElementById('totalExpense').textContent = fmt(expense);
+  document.getElementById('totalBalance').textContent = fmt(balance);
+  document.getElementById('totalBalance').style.color = balance >= 0 ? 'var(--gold)' : 'var(--coral)';
+
+  renderBudget(expense);
+  renderCatBars(txs);
+  renderTxList(txs);
+  renderDashboard();
+}
+
+function renderBudget(expense) {
+  const budget = budgets[currentMonth] || budgets['default'] || 0;
+  const pct = budget > 0 ? Math.min(100, Math.round(expense / budget * 100)) : 0;
+  const circumference = 201;
+  const offset = circumference - (pct / 100 * circumference);
+  const ring = document.getElementById('ringFill');
+  ring.style.strokeDashoffset = offset;
+  ring.style.stroke = pct >= 90 ? 'var(--coral)' : pct >= 70 ? 'var(--gold)' : 'var(--teal)';
+  document.getElementById('budgetPct').textContent = pct + '%';
+  document.getElementById('budgetPct').style.color = pct >= 90 ? 'var(--coral)' : pct >= 70 ? 'var(--gold)' : 'var(--teal)';
+  if (budget > 0) {
+    document.getElementById('budgetSub').textContent = `${fmt(expense)} / ${fmt(budget)}`;
+  } else {
+    document.getElementById('budgetSub').textContent = 'ยังไม่ได้ตั้งงบ';
+  }
+}
+
+function renderCatBars(txs) {
+  const expTxs = txs.filter(t=>t.type==='expense');
+  const total = expTxs.reduce((s,t)=>s+t.amount,0);
+  const bycat = {};
+  expTxs.forEach(t=>{ bycat[t.cat] = (bycat[t.cat]||0)+t.amount; });
+  const sorted = Object.entries(bycat).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  const cats = [...EXPENSE_CATS, ...INCOME_CATS];
+  const el = document.getElementById('catBars');
+  if (!sorted.length) { el.innerHTML = '<div style="color:var(--text-muted);font-size:13px;text-align:center;padding:12px">ยังไม่มีรายจ่าย</div>'; return; }
+  el.innerHTML = sorted.map(([id, amt]) => {
+    const cat = cats.find(c=>c.id===id) || {emoji:'📦',label:id};
+    const pct = total > 0 ? Math.round(amt/total*100) : 0;
+    const color = CAT_COLORS[id] || '#636e72';
+    return `<div class="cat-row">
+      <div class="cat-row-top">
+        <span class="cat-name">${cat.emoji} ${cat.label}</span>
+        <span class="cat-amount" style="color:${color}">${fmt(amt)}</span>
+      </div>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${color}"></div></div>
+    </div>`;
+  }).join('');
+}
+
+function renderTxList(txs) {
+  const el = document.getElementById('txList');
+  if (!txs.length) {
+    el.innerHTML = '<div class="empty"><div class="empty-icon">📭</div><p>ยังไม่มีรายการในเดือนนี้<br>กด + เพื่อเพิ่มรายการ</p></div>';
+    return;
+  }
+  const byDay = {};
+  txs.forEach(t => { (byDay[t.date] = byDay[t.date]||[]).push(t); });
+  const days = Object.keys(byDay).sort((a,b)=>b.localeCompare(a));
+  const cats = [...EXPENSE_CATS, ...INCOME_CATS];
+  el.innerHTML = days.map(day => {
+    const dayTxs = byDay[day];
+    const dayTotal = dayTxs.reduce((s,t)=>s+(t.type==='income'?t.amount:-t.amount),0);
+    const d = new Date(day+'T00:00:00');
+    const dayLabel = d.toLocaleDateString('th-TH',{weekday:'short',day:'numeric',month:'short'});
+    return `<div class="day-group">
+      <div class="day-header">
+        <span>${dayLabel}</span>
+        <span style="color:${dayTotal>=0?'var(--teal)':'var(--coral)'};font-weight:600">${dayTotal>=0?'+':''}${fmt(dayTotal)}</span>
+      </div>
+      ${dayTxs.sort((a,b)=>b.id-a.id).map(t => {
+        const cat = cats.find(c=>c.id===t.cat)||{emoji:'📦',label:t.cat};
+        return `<div class="tx-item">
+          <div class="tx-icon" style="background:${(CAT_COLORS[t.cat]||'#636e72')}22">${cat.emoji}</div>
+          <div class="tx-info">
+            <div class="tx-note">${t.note||cat.label}</div>
+            <div class="tx-cat">${cat.label}</div>
+          </div>
+          <span class="tx-amount ${t.type}">${t.type==='income'?'+':'-'}${fmt(t.amount)}</span>
+          <button class="tx-delete" onclick="deleteTx(${t.id})">✕</button>
+        </div>`;
+      }).join('')}
+    </div>`;
+  }).join('');
+}
+
+function renderDashboard() {
+  renderMonthBars();
+  renderTopCats();
+  renderYearSummary();
+}
+
+function renderMonthBars() {
+  const months = [];
+  const now = new Date();
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth()-i, 1);
+    months.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`);
+  }
+  const data = months.map(m => {
+    const txs = getMonthTx(m);
+    const inc = txs.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+    const exp = txs.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+    return {m, inc, exp};
+  });
+  const maxVal = Math.max(...data.map(d=>Math.max(d.inc,d.exp)), 1);
+  const el = document.getElementById('monthBars');
+  el.innerHTML = data.map(d => {
+    const [y, mo] = d.m.split('-');
+    const label = new Date(+y,+mo-1,1).toLocaleDateString('th-TH',{month:'short'});
+    const incW = Math.round(d.inc/maxVal*100);
+    const expW = Math.round(d.exp/maxVal*100);
+    return `<div style="margin-bottom:10px">
+      <div style="font-size:11px;color:var(--text-muted);margin-bottom:3px">${label}</div>
+      <div style="display:flex;gap:6px;align-items:center">
+        <div style="flex:1">
+          <div style="height:5px;background:var(--surface2);border-radius:3px;margin-bottom:2px;overflow:hidden"><div style="height:100%;width:${incW}%;background:var(--teal);border-radius:3px"></div></div>
+          <div style="height:5px;background:var(--surface2);border-radius:3px;overflow:hidden"><div style="height:100%;width:${expW}%;background:var(--coral);border-radius:3px"></div></div>
+        </div>
+        <div style="font-size:11px;min-width:80px;text-align:right;color:var(--text-muted)">
+          <span style="color:var(--teal)">${fmtK(d.inc)}</span> / <span style="color:var(--coral)">${fmtK(d.exp)}</span>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderTopCats() {
+  const bycat = {};
+  transactions.forEach(t => {
+    if (t.type==='expense') bycat[t.cat] = (bycat[t.cat]||0)+t.amount;
+  });
+  const total = Object.values(bycat).reduce((s,v)=>s+v, 0);
+  const sorted = Object.entries(bycat).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  const cats = [...EXPENSE_CATS, ...INCOME_CATS];
+  const el = document.getElementById('topCats');
+  if (!sorted.length) { el.innerHTML = '<div style="color:var(--text-muted);font-size:13px">ยังไม่มีข้อมูล</div>'; return; }
+  el.innerHTML = sorted.map(([id, amt]) => {
+    const cat = cats.find(c=>c.id===id)||{emoji:'📦',label:id};
+    const pct = total > 0 ? Math.round(amt/total*100) : 0;
+    const color = CAT_COLORS[id] || '#636e72';
+    return `<div class="month-bar-row">
+      <div style="font-size:18px;width:28px">${cat.emoji}</div>
+      <div class="month-bar-track"><div class="month-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+      <div class="month-bar-val" style="color:${color}">${fmt(amt)}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderYearSummary() {
+  const y = new Date().getFullYear();
+  const allY = transactions.filter(t=>t.date.startsWith(y));
+  const income = allY.filter(t=>t.type==='income').reduce((s,t)=>s+t.amount,0);
+  const expense = allY.filter(t=>t.type==='expense').reduce((s,t)=>s+t.amount,0);
+  document.getElementById('yearSummary').innerHTML = `
+    <div style="background:rgba(0,212,170,0.1);border-radius:12px;padding:14px;border:1px solid rgba(0,212,170,0.2)">
+      <div style="font-size:11px;color:var(--text-muted);margin-bottom:6px">รายรับรวม ${y}</div>
+      <div style="font-size:20px;font-weight:700;color:var(--teal)">${fmtK(income)}</div>
+    </div>
+    <div style="background:rgba(255,107,107,0.1);border-radius:12px;padding:14px;border:1px solid rgba(255,107,107,0.2)">
+      <div style="font-size:11px;color:var(--text-muted);margin-bottom:6px">รายจ่ายรวม ${y}</div>
+      <div style="font-size:20px;font-weight:700;color:var(--coral)">${fmtK(expense)}</div>
+    </div>
+    <div style="background:rgba(245,200,66,0.1);border-radius:12px;padding:14px;border:1px solid rgba(245,200,66,0.2)">
+      <div style="font-size:11px;color:var(--text-muted);margin-bottom:6px">ออมได้</div>
+      <div style="font-size:20px;font-weight:700;color:var(--gold)">${fmtK(income-expense)}</div>
+    </div>
+    <div style="background:var(--surface2);border-radius:12px;padding:14px;border:1px solid var(--border)">
+      <div style="font-size:11px;color:var(--text-muted);margin-bottom:6px">รายการทั้งหมด</div>
+      <div style="font-size:20px;font-weight:700">${allY.length} รายการ</div>
+    </div>`;
+}
+
+function openModal(type) {
+  currentType = type || 'expense';
+  setType(currentType);
+  document.getElementById('amountInput').value = '';
+  document.getElementById('noteInput').value = '';
+  document.getElementById('addModal').classList.add('open');
+  setTimeout(() => document.getElementById('amountInput').focus(), 300);
+}
+
+function closeModal(e) {
+  if (e.target === document.getElementById('addModal')) document.getElementById('addModal').classList.remove('open');
+}
+
+function openBudgetModal() {
+  document.getElementById('budgetAmt').value = budgets[currentMonth] || budgets['default'] || '';
+  document.getElementById('budgetModal').classList.add('open');
+}
+
+function closeBudgetModal(e) {
+  if (e.target === document.getElementById('budgetModal')) document.getElementById('budgetModal').classList.remove('open');
+}
+
+function saveBudget() {
+  const amt = parseFloat(document.getElementById('budgetAmt').value);
+  if (isNaN(amt) || amt <= 0) return;
+  budgets[currentMonth] = amt;
+  budgets['default'] = amt;
+  localStorage.setItem('budgets', JSON.stringify(budgets));
+  document.getElementById('budgetModal').classList.remove('open');
+  renderAll();
+}
+
+function setType(type) {
+  currentType = type;
+  document.getElementById('btnExpense').classList.toggle('active', type==='expense');
+  document.getElementById('btnIncome').classList.toggle('active', type==='income');
+  document.getElementById('btnExpense').classList.toggle('expense', true);
+  document.getElementById('btnIncome').classList.toggle('income', true);
+  document.getElementById('submitBtn').className = `submit-btn ${type}`;
+  document.getElementById('submitBtn').textContent = type==='expense' ? 'บันทึกรายจ่าย' : 'บันทึกรายรับ';
+  renderCatGrid();
+}
+
+function renderCatGrid() {
+  const cats = currentType==='expense' ? EXPENSE_CATS : INCOME_CATS;
+  if (!cats.find(c=>c.id===selectedCat)) selectedCat = cats[0].id;
+  document.getElementById('catGrid').innerHTML = cats.map(c =>
+    `<button class="cat-btn ${selectedCat===c.id?'selected':''}" onclick="selectCat('${c.id}')">
+      <span class="cat-emoji">${c.emoji}</span>
+      <span class="cat-lbl">${c.label}</span>
+    </button>`
+  ).join('');
+}
+
+function selectCat(id) {
+  selectedCat = id;
+  renderCatGrid();
+}
+
+function saveTransaction() {
+  const amt = parseFloat(document.getElementById('amountInput').value);
+  if (!amt || amt <= 0) { document.getElementById('amountInput').focus(); return; }
+  const date = document.getElementById('dateInput').value || new Date().toISOString().split('T')[0];
+  const tx = {
+    id: Date.now(),
+    type: currentType,
+    amount: amt,
+    cat: selectedCat,
+    note: document.getElementById('noteInput').value.trim(),
+    date
+  };
+  transactions.push(tx);
+  localStorage.setItem('transactions', JSON.stringify(transactions));
+  document.getElementById('addModal').classList.remove('open');
+  // Set current month to match saved date
+  currentMonth = date.slice(0,7);
+  renderMonthLabel();
+  renderAll();
+}
+
+function deleteTx(id) {
+  transactions = transactions.filter(t => t.id !== id);
+  localStorage.setItem('transactions', JSON.stringify(transactions));
+  renderAll();
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.getElementById(`tab-${tab}`).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
+  document.getElementById(`nav-${tab}`)?.classList.add('active');
+  if (tab === 'dash') renderDashboard();
+}
+
+function fmt(n) {
+  return '฿' + Math.abs(n).toLocaleString('th-TH', {minimumFractionDigits:0,maximumFractionDigits:0});
+}
+function fmtK(n) {
+  if (Math.abs(n) >= 1000) return (n/1000).toFixed(1).replace(/\.0$/,'') + 'K';
+  return '฿' + Math.round(n).toLocaleString();
+}
+
+init();
+renderCatGrid();
+</script>
+</body>
+</html>
